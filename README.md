@@ -46,6 +46,9 @@ endpoint you run yourself.
   - Background tasks and schedules.
   - MCP servers, skills (with a searchable skills catalogue), prompt templates and slash commands.
   - Custom instructions for every chat, context compaction on demand, and chat export to Markdown.
+  - Design assets built in: Storyset illustrations, Iconify icons, brand logos, Openverse photos and fonts, saved into
+    the project with credits.
+  - Android apps from a web app: the agent builds the APK with GitHub Actions and opens the installer.
 - **Everyday use.**
   - Image and file attachments, and voice input.
   - Share to AndroPI from other apps; home screen widget and Quick Settings tile.
@@ -114,6 +117,9 @@ change `tool/` or `agent/`.
 - [Storyset](https://storyset.com): illustrations
 - [Lucide](https://lucide.dev) and [Simple Icons](https://simpleicons.org): icons
 - [Geist](https://vercel.com/font): fonts (OFL)
+- The agent's asset tools use [Storyset](https://storyset.com), [Iconify](https://iconify.design), [svgl](https://svgl.app),
+  [Simple Icons](https://simpleicons.org), [Openverse](https://openverse.org) and [Fontsource](https://fontsource.org); the Storyset
+  part follows [ReverserID/MCP-STORYSET](https://github.com/ReverserID/MCP-STORYSET)
 
 ## License
 

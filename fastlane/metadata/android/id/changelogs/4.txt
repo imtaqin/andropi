@@ -1,7 +1,7 @@
-- Endpoint kustom: tambahkan base URL apa pun yang kompatibel OpenAI, Anthropic atau Gemini, ambil daftar modelnya lalu tes
+- Endpoint kustom: base URL apa pun yang kompatibel OpenAI, Anthropic atau Gemini, ambil model dan tes
 - Base URL kustom (proxy) untuk provider bawaan
-- Router model: model cepat, utama dan vision plus failover, dipilih sebagai satu model
-- Instruksi kustom untuk setiap chat
-- Ringkas percakapan panjang dan ekspor chat ke Markdown
-- pi 1.12 dengan model-model terbaru
-- Perbaikan: fallback model tak lagi bentrok dengan retry pi; notifikasi memberi tahu kalau run gagal
+- Router model: model cepat, utama dan vision plus failover
+- Aset desain: ilustrasi, ikon, logo, foto dan font
+- Ubah web app jadi aplikasi Android
+- Instruksi kustom, ringkas dan ekspor chat
+- pi 1.12 dengan model terbaru, plus banyak perbaikan
