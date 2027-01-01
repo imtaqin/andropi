@@ -20,6 +20,11 @@ edit tool (a Preview button on the tool call). Design for that.
 - No build step needed to preview. CDN imports (esm.sh, jsdelivr, unpkg) are
   fine; the preview has network access.
 - Persist small state in `localStorage`.
+- Visuals from the asset tools (see the ui-designer skill): Storyset
+  illustrations, Iconify icons, real brand logos, Openverse photos and fonts
+  via `asset_search` / `asset_download`, saved under `assets/` next to
+  `index.html` and referenced with relative paths. Recolor SVGs to the
+  accent.
 
 ## Frameworks
 
@@ -31,3 +36,5 @@ so they can be previewed and deployed. Vite: `npm create vite@latest`.
 
 Tell the user the file path, that they can tap Preview, and that the rocket
 button in the chat deploys the folder to Vercel, GitHub Pages or their server.
+If they want it as an Android app, the android-app skill wraps the same folder
+into an APK.

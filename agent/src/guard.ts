@@ -6,6 +6,7 @@
 
 import { homedir } from "node:os";
 import { isAbsolute, relative, resolve } from "node:path";
+import { assetWriteTargets } from "./assets.js";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export type ApprovalMode = "ask_all" | "ask_risky" | "auto";
@@ -18,7 +19,7 @@ export interface GuardHooks {
 }
 
 /** Tools that change nothing; never need approval and stay on in plan mode. */
-const READ_ONLY = new Set(["read", "grep", "find", "ls", "web_search", "web_fetch"]);
+const READ_ONLY = new Set(["read", "grep", "find", "ls", "web_search", "web_fetch", "asset_search"]);
 
 /** Commands worth a second look before they run. */
 const RISKY_BASH = [
@@ -44,6 +45,9 @@ function riskOf(toolName: string, input: Record<string, unknown>, cwd: string): 
 	if (toolName === "write" || toolName === "edit") {
 		if (outside(String(input.path ?? ""), cwd)) return "Writes outside the project folder";
 		return null;
+	}
+	if (toolName === "asset_download" || toolName === "svg_colors") {
+		return assetWriteTargets(toolName, input).some((p) => outside(p, cwd)) ? "Writes outside the project folder" : null;
 	}
 	// Unknown/custom tools (MCP and friends) are treated as risky.
 	return toolName.startsWith("mcp_") ? "External tool from an MCP server" : null;

@@ -21,8 +21,9 @@ asked.
 ## 2. Type
 
 - Two families max: a display face with character plus a clean text face
-  (Google Fonts: Geist, Inter Tight, Manrope, Space Grotesk, Instrument Serif,
-  Fraunces, DM Serif Display, JetBrains Mono).
+  (Geist, Inter Tight, Manrope, Space Grotesk, Instrument Serif, Fraunces,
+  DM Serif Display, JetBrains Mono). `asset_search` with kind `font` gives the
+  exact `<link>` tag for any family, or good picks for "serif", "monospace".
 - A real scale (e.g. 12/14/16/20/28/40/56), tight tracking on large headings
   (-0.02em to -0.04em), line-height 1.1-1.2 for display, 1.5-1.65 for body.
 - Limit line length to ~60-75 characters.
@@ -34,7 +35,9 @@ asked.
   --muted --accent`.
 - Dark mode is not inverted light mode: raise surfaces with lighter greys,
   lower contrast of borders, keep text off pure white (#fafafa).
-- Gradients: subtle, two close hues, used for one hero element or CTA.
+- Flat, solid color by default: no gradients and no decorative pill badges
+  or chips unless the user asks for them. Depth comes from surfaces, borders
+  and type, not color blends.
 - Check contrast (text 4.5:1, large text 3:1).
 
 ## 4. Layout and spacing
@@ -49,19 +52,38 @@ asked.
 
 - Prefer 1 px borders and soft, large, low-opacity shadows over heavy drop
   shadows. Frosted glass (`backdrop-filter: blur`) only for floating bars.
-- Icons from one family (Lucide, Phosphor, Tabler via CDN), 1.5-2 px stroke,
-  sized to the text they sit with. Use real brand logos (Simple Icons) for
-  brands.
+- Icons from one family (Lucide, Phosphor or Tabler), 1.5-2 px stroke, sized
+  to the text they sit with. Real brand logos for brands, never a lookalike.
 - Empty, loading (skeletons) and error states are part of the design.
 
-## 6. Motion
+## 6. Real assets, not placeholders
+
+Use the asset tools; never leave gray boxes, emoji stand-ins or hand-drawn
+SVG blobs where an image belongs.
+
+- `asset_search` kind `illustration`: Storyset scenes (hero, onboarding, empty
+  states, 404). Keep one style across a page (amico, bro, cuate, pana or
+  rafiki). Download with `colors: {"main": "<accent>"}` so they match the
+  palette.
+- kind `icon`: pass `style: "lucide"` (or tabler, ph) and keep that set;
+  `asset_download` with `color` for a fixed color, or inline the SVG and use
+  `currentColor`.
+- kind `logo`: full-color logos (svgl, with light/dark variants) and
+  one-color ones (Simple Icons) for "works with", footers and integrations.
+- kind `photo`: openly licensed photos from Openverse for content that needs
+  real imagery (food, places, people). Check the size before using one as a
+  hero, and crop with `object-fit: cover`.
+- Downloads land in `assets/` in the project with a CREDITS.md; show the
+  Storyset and photo credits in the footer.
+
+## 7. Motion
 
 - 150-250 ms, ease-out for entering, ease-in for leaving. Animate opacity and
   transform, not layout. Respect `prefers-reduced-motion`.
 - One signature moment (hero reveal, hover lift, number count-up) beats
   animating everything.
 
-## 7. Before you finish
+## 8. Before you finish
 
 Review your own output as a picky designer: alignment, consistent radii and
 spacing, no orphaned words in headings, real-looking content instead of lorem
