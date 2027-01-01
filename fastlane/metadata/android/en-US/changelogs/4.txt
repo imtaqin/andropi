@@ -1,0 +1,7 @@
+- Custom endpoints: add any OpenAI, Anthropic or Gemini compatible base URL, fetch its models and test it
+- Custom base URL (proxy) for built-in providers
+- Model routers: fast, main and vision models plus failover, picked as one model
+- Custom instructions for every chat
+- Compact a long conversation and export a chat as Markdown
+- pi 1.12 with newer models
+- Fixes: model fallback no longer races pi's own retries; the done notification says when a run failed

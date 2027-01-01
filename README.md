@@ -26,6 +26,11 @@ Anthropic, OpenAI, Gemini, OpenRouter and the other providers pi supports.
 
 - **Chat with a coding agent.** Replies stream in real time, with code blocks, tool calls and a live HTML
   preview that updates while the agent writes the page.
+- **Any model, any endpoint.** Sign in to the providers pi supports, or add your own endpoint by base URL: any
+  OpenAI-, Anthropic- or Gemini-compatible server (LiteLLM, a gateway, a provider pi doesn't list). Fetch its
+  model list, test the connection, add headers. Built-in providers can be pointed at a proxy too.
+- **Model routers.** Build one "model" out of several: quick questions go to a fast model, real work to the main
+  one, images to a model that can see, and failed or rate-limited requests move to the next model in line.
 - **Linux container.** Debian or Alpine through proot, so `apt`, `pip` and `npm` work. It is on by default and is
   the agent's shell.
 - **Projects.** Each chat can use its own folder, or you can open any folder on the phone. The app includes a file
@@ -39,6 +44,7 @@ Anthropic, OpenAI, Gemini, OpenRouter and the other providers pi supports.
   - Plan mode, message queue, and fork or edit-and-resend on any message.
   - Background tasks and schedules.
   - MCP servers, skills (with a searchable skills catalogue), prompt templates and slash commands.
+  - Custom instructions for every chat, context compaction on demand, and chat export to Markdown.
 - **Everyday use.**
   - Image and file attachments, and voice input.
   - Share to AndroPI from other apps; home screen widget and Quick Settings tile.
