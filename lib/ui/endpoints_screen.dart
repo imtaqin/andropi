@@ -12,6 +12,7 @@ const apiLabels = {
   'openai-responses': 'OpenAI Responses',
   'anthropic-messages': 'Anthropic Messages',
   'google-generative-ai': 'Google Gemini',
+  'mistral-conversations': 'Mistral',
 };
 
 /// Custom endpoints: any OpenAI-, Anthropic- or Gemini-compatible server, by base URL.

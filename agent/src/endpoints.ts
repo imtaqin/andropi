@@ -9,9 +9,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export type EndpointApi = "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai";
+export type EndpointApi = "openai-completions" | "openai-responses" | "anthropic-messages" | "google-generative-ai" | "mistral-conversations";
 
-export const ENDPOINT_APIS: EndpointApi[] = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai"];
+export const ENDPOINT_APIS: EndpointApi[] = ["openai-completions", "openai-responses", "anthropic-messages", "google-generative-ai", "mistral-conversations"];
 
 export interface EndpointModel {
 	id: string;
@@ -85,6 +85,42 @@ export class Endpoints {
 		try {
 			this.state = { ...this.state, ...JSON.parse(readFileSync(statePath, "utf8")) };
 		} catch {}
+		this.adoptLegacy();
+	}
+
+	/**
+	 * Builds from before this module wrote `custom-*` providers straight into models.json. Take them over
+	 * once, so they show up here and keep working.
+	 */
+	private adoptLegacy() {
+		let doc: any;
+		try {
+			doc = JSON.parse(readFileSync(this.modelsPath, "utf8"));
+		} catch {
+			return;
+		}
+		let adopted = false;
+		for (const [id, p] of Object.entries<any>(doc?.providers ?? {})) {
+			if (!id.startsWith("custom-") || this.get(id) || !p?.baseUrl || !Array.isArray(p.models)) continue;
+			this.state.endpoints.push({
+				id,
+				name: p.name ?? id,
+				api: ENDPOINT_APIS.includes(p.api) ? p.api : "openai-completions",
+				baseUrl: p.baseUrl,
+				apiKey: p.apiKey && p.apiKey !== "not-needed" ? p.apiKey : undefined,
+				headers: p.headers,
+				models: p.models.map((m: any) => ({
+					id: m.id,
+					name: m.name,
+					contextWindow: m.contextWindow,
+					maxTokens: m.maxTokens,
+					reasoning: !!m.reasoning,
+					vision: (m.input ?? []).includes("image"),
+				})),
+			});
+			adopted = true;
+		}
+		if (adopted) this.write();
 	}
 
 	/** Without the key: the app never needs it back. */
@@ -223,6 +259,9 @@ export async function fetchModels(
 	} else if (api === "google-generative-ai") {
 		url = `${base}/models?pageSize=1000`;
 		if (apiKey) h["x-goog-api-key"] = apiKey;
+	} else if (api === "mistral-conversations") {
+		url = `${/\/v1$/.test(base) ? base : `${base}/v1`}/models`;
+		if (apiKey) h.authorization = `Bearer ${apiKey}`;
 	} else {
 		url = `${base}/models`;
 		if (apiKey) h.authorization = `Bearer ${apiKey}`;
