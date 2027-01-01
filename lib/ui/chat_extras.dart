@@ -590,10 +590,62 @@ Future<void> showProjectTools(
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              SettingsGroup(
+                children: [
+                  SettingsRow(
+                    icon: LucideIcons.shrink,
+                    color: const Color(0xFF8B5CF6),
+                    title: tr('Compact conversation'),
+                    subtitle: tr('Summarize the chat so far to free up context'),
+                    onTap: () async {
+                      Navigator.pop(sheet);
+                      await _compact(context, agent);
+                    },
+                  ),
+                  SettingsRow(
+                    icon: LucideIcons.fileDown,
+                    color: const Color(0xFF0EA5E9),
+                    title: tr('Export chat'),
+                    subtitle: tr('Share the conversation as Markdown'),
+                    onTap: () async {
+                      Navigator.pop(sheet);
+                      try {
+                        final path = await agent.endpoints.exportMarkdown();
+                        await agent.client.shareFile(path);
+                      } catch (e) {
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$e')));
+                        }
+                      }
+                    },
+                  ),
+                ],
+              ),
             ],
           ),
         ),
       );
     },
   );
+}
+
+
+Future<void> _compact(BuildContext context, AgentController agent) async {
+  final messenger = ScaffoldMessenger.of(context);
+  if (agent.busy) {
+    messenger.showSnackBar(SnackBar(content: Text(tr('Wait for the agent to finish first'))));
+    return;
+  }
+  messenger.showSnackBar(SnackBar(content: Text(tr('Compacting…')), duration: const Duration(seconds: 30)));
+  try {
+    final r = await agent.endpoints.compact();
+    messenger.hideCurrentSnackBar();
+    String k(int? t) => t == null ? '?' : '${(t / 1000).toStringAsFixed(1)}K';
+    messenger.showSnackBar(SnackBar(content: Text('${tr('Compacted')}: ${k(r.before)} → ${k(r.after)} ${tr('tokens')}')));
+    await agent.loadHistory();
+  } catch (e) {
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text('$e')));
+  }
 }

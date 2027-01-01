@@ -65,9 +65,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     subs
       ..add(agent.client.records.where((r) => r['type'] == 'launch').listen((_) => _takeLaunch()))
       ..add(
-        f.done.stream.listen((preview) {
+        f.done.stream.listen((d) {
           // Id 1 belongs to the foreground service notification, which is removed when the agent stops.
-          if (_inBackground) agent.client.notify(11, 'pi is done', preview.isEmpty ? 'Tap to see the result' : preview);
+          if (!_inBackground) return;
+          agent.client.notify(
+            11,
+            d.error ? 'pi stopped with an error' : 'pi is done',
+            d.preview.isEmpty ? 'Tap to see the result' : d.preview,
+          );
         }),
       )
       ..add(

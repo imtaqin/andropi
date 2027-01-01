@@ -280,6 +280,7 @@ Brand providerBrand(BuildContext context, String id) {
   // Near-black brand colours vanish on the dark theme; lift them to the text colour.
   Color c(Color brand) => dark && brand.computeLuminance() < 0.05 ? p.text : brand;
   final key = id.toLowerCase();
+  if (key == 'andropi') return Brand(LucideIcons.split, p.accent);
   if (key.contains('anthropic')) return Brand(SimpleIcons.anthropic, c(SimpleIconColors.anthropic));
   if (key.contains('claude')) return Brand(SimpleIcons.claude, c(SimpleIconColors.claude));
   if (key.contains('google') || key.contains('gemini') || key.contains('vertex')) {

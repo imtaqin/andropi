@@ -29,11 +29,13 @@ import {
 import { Checkpoints } from "./checkpoints.js";
 import { Container, type Distro } from "./container.js";
 import { installDohLookup } from "./dns.js";
+import { Endpoints, fetchModels } from "./endpoints.js";
 import * as gitops from "./gitops.js";
 import { Guard } from "./guard.js";
 import { Integrations, type Log } from "./integrations.js";
 import { installLenientTools } from "./lenient.js";
 import { Mcp } from "./mcp.js";
+import { ROUTER_PROVIDER, Routers } from "./router.js";
 import { type RunSession, Runner } from "./runs.js";
 import { Skills } from "./skills.js";
 import { webTools } from "./web.js";
@@ -69,6 +71,8 @@ let templates: Templates;
 let checkpoints: Checkpoints;
 let runner: Runner;
 let mcp: Mcp;
+let endpoints: Endpoints;
+let routers: Routers;
 const tunnels = new Tunnels();
 let unsubscribe: (() => void) | undefined;
 
@@ -116,6 +120,8 @@ function modelInfo(model: any) {
 		reasoning: !!model.reasoning,
 		contextWindow: model.contextWindow ?? null,
 		input: model.input ?? ["text"],
+		virtual: model.api === "pi-virtual",
+		custom: endpoints?.isCustom(model.provider) ?? false,
 	};
 }
 
@@ -180,31 +186,45 @@ async function openSession(sessionManager: SessionManager) {
 	return state();
 }
 
-/** Hooks on the active chat: model fallback and "done" notifications. */
+let lastError: string | null = null;
+
+/**
+ * Hooks on the active chat: model fallback and "done" notifications. Both wait for agent_settled:
+ * agent_end also fires before pi's own automatic retries, and acting then raced them.
+ */
 function onSessionEvent(event: AgentSessionEvent) {
 	if (event.type === "message_end") {
 		const m = (event as any).message;
-		if (m?.role === "assistant" && m.stopReason === "error") void tryFallback(String(m.errorMessage ?? ""));
+		if (m?.role === "assistant") lastError = m.stopReason === "error" ? String(m.errorMessage ?? "") : null;
 	}
-	if (event.type === "agent_end" || (event as any).type === "agent_settled") {
-		const text = session?.getLastAssistantText?.() ?? "";
-		send({ type: "agent_done", sessionFile: session?.sessionFile ?? null, preview: text.slice(0, 200) });
+	if ((event as any).type === "agent_settled") {
+		const error = lastError;
+		lastError = null;
+		if ((event as any).aborted) return;
+		void (async () => {
+			if (error !== null && (await tryFallback(error).catch(() => false))) return;
+			const text = session?.getLastAssistantText?.() ?? "";
+			send({ type: "agent_done", sessionFile: session?.sessionFile ?? null, preview: (error ?? text).slice(0, 200), error: error !== null });
+		})();
 	}
 }
 
-async function tryFallback(error: string) {
+/** Switches to the next fallback model and continues. False when there is nothing to switch to. */
+async function tryFallback(error: string): Promise<boolean> {
 	const chain = integrations.settings.fallbackModels ?? [];
-	if (!chain.length || fallbackTried || !session) return;
-	if (!/rate|limit|quota|overload|429|5\d\d|unavailable|insufficient|credit|exceeded|timeout/i.test(error)) return;
+	if (!chain.length || fallbackTried || !session) return false;
+	// Only errors another provider could avoid; a bad request fails everywhere.
+	if (!/rate.?limit|usage limit|quota|overload|\b(429|500|502|503|504|529)\b|unavailable|insufficient|credit|exceeded|timed? ?out|ECONNRESET|ETIMEDOUT|fetch failed/i.test(error)) return false;
 	const current = `${session.model?.provider}/${session.model?.id}`;
-	const next = chain.find((f) => `${f.provider}/${f.model}` !== current);
+	const next = chain.find((f) => `${f.provider}/${f.model}` !== current && modelRuntime.hasConfiguredAuth(f.provider));
 	const model = next && modelRuntime.getModel(next.provider, next.model);
-	if (!model) return;
+	if (!model) return false;
 	fallbackTried = true;
 	await session.setModel(model, { persist: false });
 	send({ type: "notice", message: `Switched to ${model.name ?? model.id} after an error: ${error.slice(0, 120)}` });
 	send({ type: "state", state: state() });
 	session.prompt("Continue where you left off (the previous model failed).").catch(() => {});
+	return true;
 }
 
 /** Refuses new work once today's spend reaches the configured cap. */
@@ -299,8 +319,46 @@ You are running inside AndroPI, an Android app, on the user's phone.
   what they want instead rather than retrying.
 - There is no display server; do not try to open GUIs or browsers. The app can
   preview HTML files you write.
-`,
+${customInstructions() ? `\n# The user's instructions\n\n${customInstructions()}\n` : ""}`,
 	);
+}
+
+const instructionsPath = () => join(stateDir, "instructions.md");
+
+/** What the user wrote in Settings > Custom instructions, applied to every chat. */
+function customInstructions() {
+	try {
+		return readFileSync(instructionsPath(), "utf8").trim();
+	} catch {
+		return "";
+	}
+}
+
+/** The conversation as Markdown, for sharing. Tool output is trimmed. */
+function transcriptMarkdown(s: AgentSession) {
+	const lines: string[] = [`# ${s.sessionName ?? "AndroPI chat"}`, "", `_${s.sessionManager.getCwd()}_`, ""];
+	const textOf = (content: any) =>
+		typeof content === "string"
+			? content
+			: (content ?? [])
+					.filter((c: any) => c.type === "text")
+					.map((c: any) => c.text)
+					.join("\n");
+	for (const m of s.messages as any[]) {
+		if (m.role === "user") lines.push("## You", "", textOf(m.content), "");
+		else if (m.role === "assistant") {
+			const text = textOf(m.content).trim();
+			const calls = (m.content ?? []).filter((c: any) => c.type === "toolCall");
+			if (text) lines.push(`## pi${m.model ? ` (${m.model})` : ""}`, "", text, "");
+			for (const c of calls) {
+				const arg = c.arguments?.command ?? c.arguments?.path ?? JSON.stringify(c.arguments ?? {});
+				lines.push(`> \`${c.name}\` ${String(arg).split("\n")[0].slice(0, 160)}`, "");
+			}
+		} else if (m.role === "toolResult" && m.isError) {
+			lines.push("> failed: " + textOf(m.content).split("\n")[0].slice(0, 200), "");
+		}
+	}
+	return lines.join("\n");
 }
 
 // ---------------------------------------------------------------------------
@@ -331,11 +389,17 @@ async function login(providerId: string, method: "api_key" | "oauth") {
 
 async function providers() {
 	const out = [];
+	const overrides = endpoints.summary().overrides;
 	for (const p of modelRuntime.getProviders()) {
+		if (p.id === ROUTER_PROVIDER) continue;
 		const auth = p.auth as any;
+		const custom = endpoints.get(p.id);
 		out.push({
 			id: p.id,
 			name: p.name,
+			custom: !!custom,
+			baseUrl: custom?.baseUrl ?? overrides[p.id] ?? modelRuntime.getModels(p.id)[0]?.baseUrl ?? null,
+			baseUrlOverride: overrides[p.id] ?? null,
 			configured: modelRuntime.hasConfiguredAuth(p.id),
 			oauth: modelRuntime.isUsingOAuth(p.id),
 			methods: [auth.apiKey?.login ? "api_key" : null, auth.oauth ? "oauth" : null].filter(Boolean),
@@ -343,6 +407,27 @@ async function providers() {
 		});
 	}
 	return out;
+}
+
+/** One tiny request, to tell the user whether a key, base URL and model id work together. */
+async function testModel(provider: string, modelId: string) {
+	const model = modelRuntime.getModel(provider, modelId);
+	if (!model) throw new Error(`Unknown model ${provider}/${modelId}`);
+	const started = Date.now();
+	const reply = await modelRuntime.completeSimple(
+		model,
+		{ messages: [{ role: "user", content: "Reply with the single word OK.", timestamp: Date.now() }] },
+		{ maxTokens: 64, signal: AbortSignal.timeout(45000) } as any,
+	);
+	if (reply.stopReason === "error" || reply.stopReason === "aborted") {
+		return { ok: false, error: reply.errorMessage ?? "The request failed", ms: Date.now() - started };
+	}
+	const text = reply.content
+		.filter((c: any) => c.type === "text")
+		.map((c: any) => c.text)
+		.join("")
+		.trim();
+	return { ok: true, reply: text.slice(0, 200), ms: Date.now() - started };
 }
 
 // ---------------------------------------------------------------------------
@@ -369,7 +454,7 @@ function createBackup(includeWorkspace: boolean) {
 		...collectFiles(join(agentDir, "sessions"), agentDir),
 		...collectFiles(join(agentDir, "skills"), agentDir),
 		...collectFiles(join(agentDir, "prompts"), agentDir),
-		...["settings.json", "AGENTS.md", "andropi/runs.json"]
+		...["settings.json", "AGENTS.md", "andropi/runs.json", "andropi/routers.json", "andropi/instructions.md"]
 			.filter((f) => existsSync(join(agentDir, f)))
 			.map((f) => ({ name: f, data: readFileSync(join(agentDir, f)) })),
 	].map((e) => ({ name: `agent/${e.name}`, data: e.data }));
@@ -480,6 +565,74 @@ async function handle(cmd: Command): Promise<unknown> {
 		case "set_thinking":
 			s.setThinkingLevel(cmd.level, { persist: true });
 			return state();
+
+		// Custom endpoints and base URL overrides (endpoints.ts), routers (router.ts).
+		case "endpoints":
+			return endpoints.summary();
+		case "endpoint_fetch_models": {
+			const stored = cmd.endpointId ? endpoints.get(cmd.endpointId) : undefined;
+			return fetchModels(cmd.api ?? stored?.api, cmd.baseUrl ?? stored?.baseUrl, cmd.apiKey || stored?.apiKey, cmd.headers ?? stored?.headers);
+		}
+		case "endpoint_save": {
+			const builtins = new Set(modelRuntime.getProviders().map((p) => p.id).filter((id) => !endpoints.isCustom(id)));
+			const id = endpoints.upsert(cmd.endpoint ?? {}, builtins);
+			await modelRuntime.refresh({ providers: [id] });
+			return { id, ...endpoints.summary(), providers: await providers() };
+		}
+		case "endpoint_delete": {
+			endpoints.remove(cmd.endpointId);
+			await modelRuntime.refresh({ providers: [cmd.endpointId] });
+			return { ...endpoints.summary(), providers: await providers() };
+		}
+		case "endpoint_test":
+			return testModel(cmd.provider, cmd.model);
+		case "provider_base_url":
+			endpoints.setOverride(cmd.provider, String(cmd.baseUrl ?? ""));
+			await modelRuntime.refresh({ providers: [cmd.provider] });
+			return providers();
+		case "routers":
+			return routers.summary();
+		case "router_save": {
+			const r = routers.save(cmd.router ?? {});
+			return { router: r, routers: routers.summary() };
+		}
+		case "router_delete": {
+			const gone = routers.summary().find((r) => r.id === cmd.routerId);
+			routers.remove(cmd.routerId);
+			// The open chat can't keep a model that no longer exists; move it to the router's main model.
+			if (gone && s.model?.provider === ROUTER_PROVIDER && s.model.id === gone.id) {
+				const main = modelRuntime.getModel(gone.primary.provider, gone.primary.model);
+				if (main) {
+					await s.setModel(main, { persist: true });
+					send({ type: "state", state: state() });
+				}
+			}
+			return routers.summary();
+		}
+
+		// Custom instructions, export, compaction.
+		case "instructions_get":
+			return { text: customInstructions() };
+		case "instructions_set": {
+			writeFileSync(instructionsPath(), String(cmd.text ?? ""));
+			ensureAgentsFile();
+			if (!s.isStreaming) await s.reload();
+			return { text: customInstructions() };
+		}
+		case "export_markdown": {
+			const dir = join(workspace, "exports");
+			mkdirSync(dir, { recursive: true });
+			const name = (s.sessionName ?? "chat").replace(/[^\w.-]+/g, "-").slice(0, 60);
+			const path = join(dir, `${name}-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}.md`);
+			writeFileSync(path, transcriptMarkdown(s));
+			return { path };
+		}
+		case "compact": {
+			if (s.isStreaming) throw new Error("Wait for the agent to finish first");
+			const before = s.getContextUsage()?.tokens ?? null;
+			await s.compact(cmd.instructions || undefined);
+			return { before, after: s.getContextUsage()?.tokens ?? null };
+		}
 
 		case "login":
 			await login(cmd.provider, cmd.method ?? "api_key");
@@ -816,7 +969,11 @@ async function main() {
 	checkpoints = new Checkpoints(join(stateDir, "checkpoints"));
 	container = new Container(process.env.ANDROPI_FILES ?? join(agentDir, "..", "..", ".."));
 	mcp = new Mcp(join(stateDir, "mcp.json"), () => send({ type: "mcp", servers: mcp.summary() }));
+	endpoints = new Endpoints(join(stateDir, "endpoints.json"), join(agentDir, "models.json"));
 	modelRuntime = await ModelRuntime.create();
+	// Routers exist before the session opens, so a chat that uses one resumes on it.
+	routers = new Routers(join(stateDir, "routers.json"), () => modelRuntime);
+	routers.registerAll();
 	settingsManager = SettingsManager.create(workspace, agentDir);
 	// Linux container is the agent's shell by default once installed.
 	if (

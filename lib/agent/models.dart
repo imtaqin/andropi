@@ -10,6 +10,12 @@ class ModelInfo {
   bool get reasoning => json['reasoning'] == true;
   int? get contextWindow => json['contextWindow'] as int?;
   bool get acceptsImages => (json['input'] as List?)?.contains('image') ?? false;
+
+  /// A router that picks a real model per request.
+  bool get virtual => json['virtual'] == true;
+
+  /// Served by an endpoint the user added by base URL.
+  bool get custom => json['custom'] == true;
   String get key => '$provider/$id';
 }
 
@@ -23,6 +29,11 @@ class ProviderInfo {
   bool get oauth => json['oauth'] == true;
   List<String> get methods => (json['methods'] as List? ?? const []).cast<String>();
   int get modelCount => json['models'] as int? ?? 0;
+
+  /// Added by the user by base URL, edited in Custom endpoints.
+  bool get custom => json['custom'] == true;
+  String? get baseUrl => json['baseUrl'] as String?;
+  String? get baseUrlOverride => json['baseUrlOverride'] as String?;
 }
 
 class SessionSummary {

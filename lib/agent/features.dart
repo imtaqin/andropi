@@ -232,7 +232,7 @@ class Features extends ChangeNotifier {
   List<McpServer> mcpServers = const [];
 
   /// Fired when the chat's run ends (for notifications): preview text.
-  final done = StreamController<String>.broadcast();
+  final done = StreamController<({String preview, bool error})>.broadcast();
 
   /// Fired when a background run finishes.
   final runFinished = StreamController<RunInfo>.broadcast();
@@ -269,7 +269,7 @@ class Features extends ChangeNotifier {
         mcpServers = _l(r['servers']).map(McpServer.new).toList();
         notifyListeners();
       case 'agent_done':
-        done.add(r['preview'] as String? ?? '');
+        done.add((preview: r['preview'] as String? ?? '', error: r['error'] == true));
     }
   }
 

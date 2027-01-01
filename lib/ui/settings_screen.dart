@@ -3,6 +3,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../agent/agent_controller.dart';
 import '../agent/models.dart';
+import 'endpoints_screen.dart';
+import 'i18n.dart';
 import 'login_flow.dart';
 import 'kit.dart';
 import 'theme.dart';
@@ -56,6 +58,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   child: Text('No providers yet. Pick one below.', style: text.bodySmall),
                 ),
               for (final pr in connected) _ProviderTile(provider: pr, agent: agent),
+              ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                leading: IconTile(icon: LucideIcons.server, color: p.accent, size: 38),
+                title: Text(tr('Custom endpoint'), style: Theme.of(context).textTheme.titleSmall),
+                subtitle: Text(tr('Any OpenAI, Anthropic or Gemini compatible base URL')),
+                trailing: Icon(LucideIcons.chevronRight, size: 18, color: p.faint),
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => EndpointsScreen(agent: agent))),
+              ),
               const _Header('Add provider'),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
@@ -133,7 +143,11 @@ class _ProviderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = context.palette;
-    final subtitle = provider.configured ? (provider.oauth ? 'Signed in' : 'API key') : '${provider.modelCount} models';
+    final subtitle = provider.custom
+        ? '${Uri.tryParse(provider.baseUrl ?? '')?.host ?? 'Custom'} · ${provider.modelCount} models'
+        : provider.configured
+        ? '${provider.oauth ? 'Signed in' : 'API key'}${provider.baseUrlOverride != null ? ' · via ${Uri.tryParse(provider.baseUrlOverride!)?.host}' : ''}'
+        : '${provider.modelCount} models';
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
       leading: BrandTile(id: provider.id, size: 38),
@@ -148,8 +162,18 @@ class _ProviderTile extends StatelessWidget {
 
   Future<void> _open(BuildContext context) async {
     final methods = provider.methods;
+    if (provider.custom) {
+      final list = await agent.endpoints.list();
+      final e = list.endpoints.where((x) => x.id == provider.id).firstOrNull;
+      if (e == null || !context.mounted) return;
+      final changed = await Navigator.of(
+        context,
+      ).push<bool>(MaterialPageRoute(builder: (_) => EndpointEditor(agent: agent, existing: e)));
+      if (changed == true) await agent.refreshProviders();
+      return;
+    }
     if (provider.configured) {
-      final disconnect = await showModalBottomSheet<bool>(
+      final action = await showModalBottomSheet<String>(
         context: context,
         builder: (context) => SafeArea(
           child: Padding(
@@ -160,11 +184,22 @@ class _ProviderTile extends StatelessWidget {
               children: [
                 Text(provider.name, style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 4),
-                Text('Remove the stored credential from this device.', style: Theme.of(context).textTheme.bodySmall),
+                Text(
+                  provider.baseUrlOverride == null
+                      ? (provider.baseUrl ?? '')
+                      : '${tr('Through')} ${provider.baseUrlOverride}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: mono),
+                ),
                 const SizedBox(height: 20),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.of(context).pop('base_url'),
+                  icon: const Icon(LucideIcons.route, size: 16),
+                  label: Text(tr('Custom base URL')),
+                ),
+                const SizedBox(height: 10),
                 FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: context.palette.danger),
-                  onPressed: () => Navigator.of(context).pop(true),
+                  onPressed: () => Navigator.of(context).pop('disconnect'),
                   child: const Text('Disconnect'),
                 ),
               ],
@@ -172,7 +207,17 @@ class _ProviderTile extends StatelessWidget {
           ),
         ),
       );
-      if (disconnect == true) await agent.logout(provider.id);
+      if (action == 'disconnect') await agent.logout(provider.id);
+      if (action == 'base_url' && context.mounted) {
+        await showBaseUrlSheet(
+          context,
+          agent,
+          provider.id,
+          provider.name,
+          current: provider.baseUrlOverride,
+          original: provider.baseUrl,
+        );
+      }
       return;
     }
     if (methods.isEmpty) {

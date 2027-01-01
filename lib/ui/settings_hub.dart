@@ -8,12 +8,15 @@ import 'accounts_screen.dart';
 import 'backup_screen.dart';
 import 'chat_extras.dart';
 import 'container_screen.dart';
+import 'endpoints_screen.dart';
+import 'instructions_screen.dart';
 import 'kit.dart';
 import 'i18n.dart';
 import 'illustration.dart';
 import 'mcp_screen.dart';
 import 'mesh.dart';
 import 'network_screen.dart';
+import 'routers_screen.dart';
 import 'settings_screen.dart';
 import 'skills_screen.dart';
 import 'tasks_screen.dart';
@@ -185,6 +188,27 @@ class _SettingsHubState extends State<SettingsHub> {
                         ? 'Connect a provider to start'
                         : '${connected.map((x) => x.name).join(', ')}${agent.model != null ? ' · ${agent.model!.name}' : ''}',
                     onTap: () => _open(SettingsScreen(agent: agent)),
+                  ),
+                  SettingsRow(
+                    icon: LucideIcons.server,
+                    color: const Color(0xFF0EA5E9),
+                    title: tr('Custom endpoints'),
+                    subtitle: tr('Any OpenAI, Anthropic or Gemini compatible base URL'),
+                    onTap: () => _open(EndpointsScreen(agent: agent)),
+                  ),
+                  SettingsRow(
+                    icon: LucideIcons.split,
+                    color: const Color(0xFF8B5CF6),
+                    title: tr('Model routers'),
+                    subtitle: tr('Fast, main and vision models with failover, as one model'),
+                    onTap: () => _open(RoutersScreen(agent: agent)),
+                  ),
+                  SettingsRow(
+                    icon: LucideIcons.scrollText,
+                    color: const Color(0xFF14B8A6),
+                    title: tr('Custom instructions'),
+                    subtitle: tr('Rules pi follows in every chat'),
+                    onTap: () => _open(InstructionsScreen(agent: agent)),
                   ),
                   SettingsRow(
                     icon: LucideIcons.puzzle,

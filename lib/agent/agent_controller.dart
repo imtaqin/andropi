@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'agent_client.dart';
+import 'endpoints.dart';
 import 'features.dart';
 import 'integrations.dart';
 import 'models.dart';
@@ -19,6 +20,7 @@ class AgentController extends ChangeNotifier {
   final AgentClient client;
   late final integrations = Integrations(client);
   late final features = Features(client);
+  late final endpoints = EndpointsApi(client);
 
   BootStatus status = BootStatus.starting;
   String? bootError;
