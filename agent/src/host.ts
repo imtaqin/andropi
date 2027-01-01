@@ -12,8 +12,10 @@
  * stdout is reserved for protocol records; logs go to stderr.
  */
 
-import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
+import { Type } from "typebox";
 import { fileURLToPath } from "node:url";
 import {
 	type AgentSession,
@@ -39,6 +41,7 @@ import { ROUTER_PROVIDER, Routers } from "./router.js";
 import { type RunSession, Runner } from "./runs.js";
 import { Skills } from "./skills.js";
 import { webTools } from "./web.js";
+import { ASSET_TOOLS, assetTools } from "./assets.js";
 import {
 	collectFiles,
 	dbQuery,
@@ -55,7 +58,7 @@ import {
 type Command = { id?: number; type: string; [key: string]: any };
 
 /** Built-in and app tools; MCP tools are added per session. This is the *active* set. */
-const TOOLS = ["read", "bash", "edit", "write", "grep", "find", "ls", "web_search", "web_fetch"];
+const TOOLS = ["read", "bash", "edit", "write", "grep", "find", "ls", "web_search", "web_fetch", ...ASSET_TOOLS, "install_apk"];
 
 const agentDir = getAgentDir();
 const workspace = process.env.ANDROPI_WORKSPACE ?? process.cwd();
@@ -162,11 +165,47 @@ async function buildSession(sessionManager: SessionManager, opts: { interactive:
 		sessionManager,
 		resourceLoader,
 		tools: [...TOOLS, ...mcpTools.map((t) => t.name)],
-		customTools: [...webTools(() => integrations.searchKeys()), ...mcpTools] as any,
+		customTools: [...webTools(() => integrations.searchKeys()), ...assetTools(() => cwd), installApkTool(cwd), ...mcpTools] as any,
 	});
 	// Some models send "None" or numbers-as-strings for tool arguments.
 	installLenientTools(result.session.agent);
 	return result;
+}
+
+// Installing an APK goes through the app: it opens Android's installer (or, in the Play build, saves to Downloads).
+const apkRequests = new Map<number, (result: string) => void>();
+let apkRequestId = 0;
+
+function installApkTool(cwd: string) {
+	return {
+		name: "install_apk",
+		label: "Install APK",
+		description:
+			"Open Android's installer for an APK file on this phone (e.g. one built by the android-app workflow). The user confirms the install on screen.",
+		promptSnippet: "install_apk: open Android's installer for an APK you downloaded",
+		parameters: Type.Object({ path: Type.String({ description: "Path to the .apk file" }) }),
+		async execute(_id: string, p: { path: string }) {
+			const path = resolve(cwd, p.path.replace(/^~(?=\/|$)/, homedir()));
+			if (!path.toLowerCase().endsWith(".apk")) throw new Error("That is not an .apk file");
+			if (!existsSync(path) || statSync(path).size < 1000) throw new Error(`No APK at ${path}`);
+			const requestId = ++apkRequestId;
+			const result = await new Promise<string>((done) => {
+				apkRequests.set(requestId, done);
+				send({ type: "install_apk", requestId, path });
+				setTimeout(() => done("timeout"), 20000);
+			});
+			apkRequests.delete(requestId);
+			const text =
+				result === "installer"
+					? "Android's installer is open. Ask the user to tap Install (the first time, Android asks them to allow installs from AndroPI). Do not assume it is installed until they confirm."
+					: result.startsWith("downloads:")
+						? `This build of AndroPI can't open the installer, so the APK was saved to ${result.slice(10)}. Tell the user to open it from the Files app (Downloads) and tap Install.`
+						: result === "timeout"
+							? "The app did not answer; ask the user whether the installer appeared."
+							: `Could not open the installer: ${result}`;
+			return { content: [{ type: "text" as const, text }], details: undefined };
+		},
+	};
 }
 
 let lastUserText = "";
@@ -312,6 +351,10 @@ You are running inside AndroPI, an Android app, on the user's phone.
   same paths inside and out.
 - You have \`web_search\` and \`web_fetch\` tools. Use them before guessing how
   to install or use something, and to look up unfamiliar errors.
+- Design assets: \`asset_search\` and \`asset_download\` get illustrations
+  (Storyset), icons (Iconify), brand logos, openly licensed photos and fonts
+  into the project, and \`svg_colors\` recolors SVGs to the design's accent.
+  Use them instead of hand-drawn SVG or placeholders; keep the credits.
 - Dev servers: run them in the background (\`nohup npm run dev > dev.log 2>&1 &\`)
   and print the URL (e.g. http://localhost:5173); the app offers a live
   preview and a public link for any localhost port it sees.
@@ -647,6 +690,10 @@ async function handle(cmd: Command): Promise<unknown> {
 		case "logout":
 			await modelRuntime.logout(cmd.provider);
 			return providers();
+
+		case "install_apk_result":
+			apkRequests.get(Number(cmd.requestId))?.(String(cmd.result ?? ""));
+			return null;
 
 		case "new_session":
 			return openSession(SessionManager.create(cmd.cwd ?? workspace));

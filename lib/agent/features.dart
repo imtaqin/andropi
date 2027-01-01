@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 
 import 'agent_client.dart';
 
@@ -237,10 +238,22 @@ class Features extends ChangeNotifier {
   /// Fired when a background run finishes.
   final runFinished = StreamController<RunInfo>.broadcast();
 
+  Future<void> _installApk(Object? requestId, String path) async {
+    String result;
+    try {
+      result = await client.installApk(path);
+    } catch (e) {
+      result = e is PlatformException ? (e.message ?? e.code) : '$e';
+    }
+    await client.call('install_apk_result', {'requestId': requestId, 'result': result}).catchError((_) => null);
+  }
+
   void _onRecord(Map<String, dynamic> r) {
     switch (r['type']) {
       case 'task':
         _taskLines.add(r);
+      case 'install_apk':
+        unawaited(_installApk(r['requestId'], r['path'] as String));
       case 'approval':
         approvals.add(Approval(r));
         notifyListeners();

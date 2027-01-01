@@ -1,0 +1,49 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      # One signing key for every build, so updates install over the previous APK.
+      - name: Create the signing key on the first run
+        run: |
+          if [ ! -f app/app.keystore ]; then
+            keytool -genkeypair -v -keystore app/app.keystore -storetype PKCS12 -alias app \
+              -keyalg RSA -keysize 2048 -validity 10000 -storepass android -keypass android \
+              -dname "CN=App"
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add app/app.keystore
+            git commit -m "Add the app signing key [skip ci]"
+            git push
+          fi
+
+      - name: Build
+        run: gradle assembleRelease --no-daemon
+
+      - name: Publish as the "latest" release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk app.apk
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest app.apk --title "Latest build" --notes "Built from ${GITHUB_SHA::7}"

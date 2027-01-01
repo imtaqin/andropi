@@ -148,6 +148,13 @@ class MainActivity : FlutterFragmentActivity() {
                         startActivity(Intent.createChooser(send, file.name))
                         result.success(null)
                     }
+                    "installApk" -> {
+                        try {
+                            result.success(installApk(File(call.argument<String>("path")!!)))
+                        } catch (e: Exception) {
+                            result.error("install_failed", e.message, null)
+                        }
+                    }
                     "saveToDownloads" -> {
                         try {
                             result.success(saveToDownloads(File(call.argument<String>("path")!!)))
@@ -292,6 +299,22 @@ class MainActivity : FlutterFragmentActivity() {
     private fun hasStorageAccess(): Boolean =
         if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
         else checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    /** Opens the system installer, or saves to Downloads in builds without REQUEST_INSTALL_PACKAGES (Play). */
+    private fun installApk(file: File): String {
+        val declared = packageManager.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+            .requestedPermissions?.contains(Manifest.permission.REQUEST_INSTALL_PACKAGES) == true
+        if (!declared) return "downloads:" + saveToDownloads(file)
+        // The installer reads through FileProvider; a copy in cache also covers files outside its paths.
+        val dir = File(cacheDir, "apk").apply { deleteRecursively(); mkdirs() }
+        val copy = File(dir, file.name).also { file.copyTo(it, overwrite = true) }
+        val uri = FileProvider.getUriForFile(this, "com.imtaqin.andropi.files", copy)
+        startActivity(Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        })
+        return "installer"
+    }
 
     private fun mimeOf(name: String): String =
         MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase())

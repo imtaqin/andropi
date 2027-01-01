@@ -72,6 +72,10 @@ class AgentClient {
   /// Opens the Android share sheet for a file.
   Future<void> shareFile(String path) => _method.invokeMethod('shareFile', {'path': path});
 
+  /// Opens Android's installer for an APK. Returns "installer", or `downloads:<path>` when this build can't
+  /// install packages and saved it to Downloads instead.
+  Future<String> installApk(String path) async => (await _method.invokeMethod<String>('installApk', {'path': path}))!;
+
   /// Copies a file into the phone's Download/AndroPI folder; returns where it landed.
   Future<String> saveToDownloads(String path) async =>
       (await _method.invokeMethod<String>('saveToDownloads', {'path': path}))!;
