@@ -117,4 +117,4 @@ change `tool/` or `agent/`.
 
 ## License
 
-[MIT](LICENSE) © imtaqin ([@fdciabdul](https://github.com/fdciabdul))
+[BSD 3-Clause](LICENSE) © Abdul Muttaqin ([@fdciabdul](https://github.com/fdciabdul))

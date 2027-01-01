@@ -40,4 +40,4 @@ BRING YOUR OWN MODEL
 Works with Anthropic Claude, OpenAI, Google Gemini, OpenRouter and other providers supported by the pi agent. You sign in with your own account or API key.
 
 OPEN SOURCE
-AndroPI is MIT licensed: https://github.com/imtaqin/andropi
+AndroPI is open source under the BSD 3-Clause license: https://github.com/imtaqin/andropi

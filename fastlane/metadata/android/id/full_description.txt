@@ -40,4 +40,4 @@ PAKAI MODEL PILIHAN KAMU
 Mendukung Anthropic Claude, OpenAI, Google Gemini, OpenRouter, dan provider lain yang didukung agen pi. Login dengan akun atau API key kamu sendiri.
 
 OPEN SOURCE
-AndroPI berlisensi MIT: https://github.com/imtaqin/andropi
+AndroPI open source dengan lisensi BSD 3-Clause: https://github.com/imtaqin/andropi
