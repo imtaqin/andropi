@@ -32,23 +32,28 @@ export interface FileStatus {
 export async function status(cwd: string) {
 	const inRepo = await git(cwd, ["rev-parse", "--is-inside-work-tree"]);
 	if (inRepo.code !== 0) return { repo: false as const };
-	const out = await ok(cwd, ["status", "--porcelain=v1", "-b", "-uall"]);
-	const lines = out.split("\n").filter(Boolean);
-	const head = lines.shift() ?? "";
-	// "## main...origin/main [ahead 1, behind 2]"
-	const m = head.match(/^## (?:No commits yet on )?([^.\s]+)(?:\.\.\.(\S+))?(?: \[(.+)\])?/);
+	// -z: paths come raw (no C-quoting of non-ASCII names) and a rename's old path is its own record.
+	const out = await ok(cwd, ["status", "--porcelain=v1", "-b", "-uall", "-z"]);
+	const records = out.split("\0");
+	const head = records.shift() ?? "";
+	// "## release-1.2...origin/release-1.2 [ahead 1, behind 2]"; branch names may contain dots.
+	const m = head.match(/^## (?:No commits yet on )?(.+?)(?:\.\.\.(\S+))?(?: \[(.+)\])?$/);
 	const ahead = Number(head.match(/ahead (\d+)/)?.[1] ?? 0);
 	const behind = Number(head.match(/behind (\d+)/)?.[1] ?? 0);
-	const files: FileStatus[] = lines.map((l) => {
+	const files: FileStatus[] = [];
+	for (let i = 0; i < records.length; i++) {
+		const l = records[i];
+		if (l.length < 4) continue;
 		const code = l.slice(0, 2);
-		return {
-			path: l.slice(3).replace(/^"|"$/g, ""),
+		if (code[0] === "R" || code[0] === "C") i++;
+		files.push({
+			path: l.slice(3),
 			code,
 			staged: code[0] !== " " && code[0] !== "?",
 			unstaged: code[1] !== " ",
 			untracked: code === "??",
-		};
-	});
+		});
+	}
 	const remote = (await git(cwd, ["remote", "get-url", "origin"])).out.trim() || null;
 	return { repo: true as const, branch: m?.[1] ?? "HEAD", upstream: m?.[2] ?? null, ahead, behind, remote, files };
 }

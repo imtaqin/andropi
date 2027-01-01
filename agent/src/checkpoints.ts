@@ -105,8 +105,9 @@ export class Checkpoints {
 		await this.snapshot(cwd, "Before restoring a checkpoint");
 		await git(["add", "-A"], env, cwd);
 		// Files that did not exist at the checkpoint are removed.
-		const added = await git(["diff", "--cached", "--name-only", "--diff-filter=A", id], env, cwd);
-		for (const f of added.out.split("\n").filter(Boolean)) rmSync(join(cwd, f), { force: true });
+		// -z keeps non-ASCII names unquoted, so they are found and removed too.
+		const added = await git(["diff", "--cached", "--name-only", "-z", "--diff-filter=A", id], env, cwd);
+		for (const f of added.out.split("\0").filter(Boolean)) rmSync(join(cwd, f), { force: true });
 		const r = await git(["checkout", "-f", id, "--", "."], env, cwd);
 		if (r.code !== 0) throw new Error(r.err.trim() || "restore failed");
 		await git(["add", "-A"], env, cwd);

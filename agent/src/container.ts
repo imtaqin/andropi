@@ -175,7 +175,19 @@ export class Container {
 				log(`Downloading: ${pct}%`);
 			}
 		});
-		await untar(counted.pipe(createGunzip()), this.rootfs);
+		// pipe() drops errors; a dropped connection would be an uncaught error that kills the host.
+		const gunzip = createGunzip();
+		let failure: Error | undefined;
+		counted.on("error", (e) => {
+			failure = e;
+			gunzip.destroy(e);
+		});
+		counted.pipe(gunzip);
+		try {
+			await untar(gunzip, this.rootfs);
+		} catch (e) {
+			throw new Error(`Download of layer ${layer.digest.slice(7, 19)} failed: ${(failure ?? (e as Error)).message}. Try again.`);
+		}
 	}
 
 	private configure(distro: Distro) {

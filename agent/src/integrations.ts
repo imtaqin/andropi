@@ -331,7 +331,12 @@ export class Integrations {
 		const out = [];
 		for (const name of readdirSync(this.workspace)) {
 			const dir = join(this.workspace, name);
-			if (name.startsWith(".") || !statSync(dir).isDirectory()) continue;
+			// A broken symlink makes statSync throw; skip it rather than fail the whole list.
+			let isDir = false;
+			try {
+				isDir = statSync(dir).isDirectory();
+			} catch {}
+			if (name.startsWith(".") || !isDir) continue;
 			const git = existsSync(join(dir, ".git"));
 			let branch: string | null = null;
 			let remote: string | null = null;
@@ -360,9 +365,16 @@ export class Integrations {
 
 	saveSshHost(host: Partial<SshHost>) {
 		if (!host.host || !host.user) throw new Error("Host and user are required");
+		// These land in ~/.ssh/config as is; whitespace would let a value add its own directives.
+		if (/\s/.test(host.host.trim()) || /\s/.test(host.user.trim())) throw new Error("Host and user can't contain spaces");
+		const id = host.id ?? randomUUID();
+		// Two hosts with one alias would both connect to the first; keep aliases unique.
+		const base = sanitizeAlias(host.name || host.host);
+		let name = base;
+		for (let n = 2; this.store.sshHosts.some((h) => h.id !== id && h.name === name); n++) name = `${base}-${n}`;
 		const entry: SshHost = {
-			id: host.id ?? randomUUID(),
-			name: sanitizeAlias(host.name || host.host),
+			id,
+			name,
 			host: host.host.trim(),
 			port: Number(host.port) || 22,
 			user: host.user.trim(),

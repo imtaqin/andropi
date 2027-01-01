@@ -26,11 +26,18 @@ export const NAMESERVERS: Record<DnsMode, string[]> = {
 
 const systemLookup = dns.lookup;
 let endpoint: string | null = null;
+/** The resolver's own host: looking it up over DoH would recurse, so it always uses the system. */
+let endpointHost: string | null = null;
 const cache = new Map<string, { addresses: { address: string; family: number }[]; expires: number }>();
 
 export function configureDns(mode: DnsMode, customUrl?: string) {
 	cache.clear();
 	endpoint = mode === "system" ? null : mode === "custom" ? (customUrl?.trim() || null) : ENDPOINTS[mode];
+	try {
+		endpointHost = endpoint ? new URL(endpoint).hostname : null;
+	} catch {
+		endpoint = endpointHost = null;
+	}
 }
 
 async function query(name: string, type: "A" | "AAAA") {
@@ -67,7 +74,7 @@ export function installDohLookup() {
 			options = {};
 		}
 		const opts = typeof options === "number" ? { family: options } : (options ?? {});
-		if (!endpoint || !hostname || isIP(hostname) || hostname === "localhost" || hostname.endsWith(".local")) {
+		if (!endpoint || !hostname || isIP(hostname) || hostname === "localhost" || hostname.endsWith(".local") || hostname === endpointHost) {
 			return (systemLookup as any).call(dns, hostname, options, callback);
 		}
 		resolve(hostname, Number(opts.family) || 0).then(

@@ -131,8 +131,12 @@ export class Runner {
 		this.changed();
 	}
 
+	/** Runs started and not finished, including those still building their session. */
+	private busy = 0;
+
 	private pump() {
-		while (this.active.size < this.store.concurrency) {
+		// active only fills in after the session is built, so it can't gate starts on its own.
+		while (this.busy < this.store.concurrency) {
 			const next = [...this.store.runs].reverse().find((r) => r.status === "queued");
 			if (!next) return;
 			void this.start(next);
@@ -140,12 +144,15 @@ export class Runner {
 	}
 
 	private async start(run: Run) {
+		this.busy++;
 		run.status = "running";
 		run.startedAt = Date.now();
 		this.changed();
 		let session: RunSession | undefined;
 		try {
 			session = await this.makeSession(run.cwd);
+			// Cancelled while the session was being built: nothing to abort yet, so stop here.
+			if ((run.status as string) === "cancelled") return;
 			this.active.set(run.id, session);
 			run.sessionFile = session.sessionFile;
 			this.changed();
@@ -160,6 +167,7 @@ export class Runner {
 				run.summary = String((e as Error).message ?? e).slice(0, 600);
 			}
 		} finally {
+			this.busy--;
 			run.finishedAt = Date.now();
 			this.active.delete(run.id);
 			session?.dispose();
@@ -187,6 +195,14 @@ export class Runner {
 			lastRun: s.lastRun,
 		};
 		const i = this.store.schedules.findIndex((x) => x.id === entry.id);
+		// The app doesn't send lastRun or what a trigger has seen; editing must not reset them,
+		// or the schedule fires again right away.
+		const prev = i >= 0 ? this.store.schedules[i] : undefined;
+		entry.lastRun ??= prev?.lastRun;
+		const t = entry.trigger;
+		if (t && t.seen === undefined && prev?.trigger?.repo === t.repo && prev.trigger.label === t.label) {
+			entry.trigger = { ...t, seen: prev.trigger.seen };
+		}
 		if (i >= 0) this.store.schedules[i] = { ...this.store.schedules[i], ...entry };
 		else this.store.schedules.push(entry);
 		this.changed();

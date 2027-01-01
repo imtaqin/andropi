@@ -4,6 +4,8 @@
  * command output, and a checkpoint before the agent starts changing files.
  */
 
+import { homedir } from "node:os";
+import { isAbsolute, relative, resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
 export type ApprovalMode = "ask_all" | "ask_risky" | "auto";
@@ -40,12 +42,31 @@ function riskOf(toolName: string, input: Record<string, unknown>, cwd: string): 
 		return hit ? "This command can delete data, publish or reach other machines" : null;
 	}
 	if (toolName === "write" || toolName === "edit") {
-		const path = String(input.path ?? "");
-		if (path.startsWith("/") && !path.startsWith(cwd)) return "Writes outside the project folder";
+		if (outside(String(input.path ?? ""), cwd)) return "Writes outside the project folder";
 		return null;
 	}
 	// Unknown/custom tools (MCP and friends) are treated as risky.
 	return toolName.startsWith("mcp_") ? "External tool from an MCP server" : null;
+}
+
+/** True when a path the model gave leaves the project: absolute, ~, ../ and sibling-prefix escapes alike. */
+function outside(path: string, cwd: string) {
+	if (!path) return false;
+	const expanded = path === "~" || path.startsWith("~/") ? homedir() + path.slice(1) : path;
+	const rel = relative(resolve(cwd), resolve(cwd, expanded));
+	return rel === ".." || rel.startsWith("../") || rel.startsWith("..\\") || isAbsolute(rel);
+}
+
+/**
+ * What "always allow" remembers. A plain command is remembered by its first two words; a chained one
+ * (;, &&, |, $(...)) only as the exact command, or approving `cd x && rm -rf y` once would let
+ * `cd x && anything` through.
+ */
+function allowKey(toolName: string, input: Record<string, unknown>) {
+	if (toolName !== "bash") return toolName;
+	const cmd = String(input.command ?? "").trim();
+	if (/[;&|`\n]|\$\(/.test(cmd)) return `bash=${cmd}`;
+	return `bash:${cmd.split(/\s+/).slice(0, 2).join(" ")}`;
 }
 
 /** Summary line for the approval card. */
@@ -109,8 +130,7 @@ export class Guard {
 
 			const risk = this.mode === "ask_all" ? (READ_ONLY.has(event.toolName) ? null : "Approval required for every change") : this.mode === "ask_risky" ? riskOf(event.toolName, input, cwd) : null;
 			if (risk) {
-				const head = event.toolName === "bash" ? String(input.command ?? "").trim().split(/\s+/).slice(0, 2).join(" ") : event.toolName;
-				const key = `${event.toolName}:${head}`;
+				const key = allowKey(event.toolName, input);
 				if (!this.allowed.has(key)) {
 					const ok = await this.ask(event.toolName, input, risk, key);
 					if (!ok) return { block: true, reason: "The user declined this action. Ask what they would like instead." };

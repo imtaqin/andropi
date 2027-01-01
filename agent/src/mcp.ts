@@ -31,6 +31,7 @@ interface Live {
 	tools: { name: string; description?: string; inputSchema: any }[];
 	status: "connected" | "error" | "connecting";
 	error?: string;
+	stderrTail?: () => string;
 }
 
 const toolName = (server: string, tool: string) =>
@@ -89,13 +90,20 @@ export class Mcp {
 										stderr: "pipe",
 									},
 						);
+			// A piped stderr nobody reads fills up and blocks the server; keep a tail for error messages.
+			let tail = "";
+			(transport as any).stderr?.on?.("data", (chunk: Buffer) => {
+				tail = (tail + chunk.toString("utf8")).slice(-1500);
+			});
+			entry.stderrTail = () => tail.trim();
 			await entry.client.connect(transport);
 			const { tools } = await entry.client.listTools();
 			entry.tools = tools as any;
 			entry.status = "connected";
 		} catch (e) {
 			entry.status = "error";
-			entry.error = String((e as Error).message ?? e).slice(0, 300);
+			const stderr = entry.stderrTail?.().split("\n").slice(-3).join("\n");
+			entry.error = `${String((e as Error).message ?? e).slice(0, 300)}${stderr ? `\n${stderr.slice(-300)}` : ""}`;
 		}
 		this.onChange();
 	}

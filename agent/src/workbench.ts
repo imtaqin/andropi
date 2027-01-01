@@ -8,6 +8,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { deflateRawSync, inflateRawSync } from "node:zlib";
+import { readList } from "./util.js";
 
 // ---------------------------------------------------------------------------
 // Search (ripgrep)
@@ -148,12 +149,19 @@ export class Tunnels {
 			proc.stdout.on("data", feed);
 			proc.stderr.on("data", feed);
 			proc.on("error", reject);
+			const timer = setTimeout(() => {
+				if (entry.url) return;
+				reject(new Error("Tunnel did not open within 30 seconds"));
+				proc.kill();
+			}, 30_000);
 			proc.on("close", (code) => {
+				clearTimeout(timer);
+				// A restart replaces the entry before the old ssh exits; don't drop or report the new one.
+				if (this.open.get(port) !== entry) return;
 				this.open.delete(port);
 				onUpdate({ port, url: null, closed: true });
 				if (!entry.url) reject(new Error(`Tunnel closed (${code}): ${text.trim().split("\n").slice(-2).join(" ")}`));
 			});
-			setTimeout(() => !entry.url && reject(new Error("Tunnel did not open within 30 seconds")), 30_000);
 		});
 	}
 
@@ -238,7 +246,7 @@ export class Templates {
 
 	seed(seededFile: string) {
 		mkdirSync(this.dir, { recursive: true });
-		const seeded: string[] = existsSync(seededFile) ? JSON.parse(readFileSync(seededFile, "utf8")) : [];
+		const seeded = readList(seededFile);
 		for (const [name, body] of Object.entries(DEFAULT_TEMPLATES)) {
 			if (seeded.includes(name)) continue;
 			if (!existsSync(join(this.dir, `${name}.md`))) writeFileSync(join(this.dir, `${name}.md`), body);

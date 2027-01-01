@@ -59,7 +59,7 @@ async function duckSearch(q: string, n: number, signal?: AbortSignal): Promise<S
 		signal,
 	});
 	if (!res.ok) throw new Error(`DuckDuckGo ${res.status}`);
-	const html = await res.text();
+	const html = await readCapped(res);
 	const out: SearchResult[] = [];
 	const block = /<div class="result results_links[\s\S]*?(?=<div class="result results_links|<\/div>\s*<\/div>\s*<div id="links_wrapper"|$)/g;
 	for (const m of html.matchAll(block)) {
@@ -89,7 +89,7 @@ async function duckLiteSearch(q: string, n: number, signal?: AbortSignal): Promi
 		signal,
 	});
 	if (!res.ok) throw new Error(`DuckDuckGo Lite ${res.status}`);
-	const html = await res.text();
+	const html = await readCapped(res);
 	const links = [...html.matchAll(/<a[^>]*href="([^"]+)"[^>]*class=['"]result-link['"][^>]*>([\s\S]*?)<\/a>/g)];
 	const snippets = [...html.matchAll(/class=['"]result-snippet['"][^>]*>([\s\S]*?)<\/td>/g)];
 	const out: SearchResult[] = [];
@@ -111,7 +111,7 @@ async function braveHtmlSearch(q: string, n: number, signal?: AbortSignal): Prom
 		signal,
 	});
 	if (!res.ok) throw new Error(`Brave ${res.status}`);
-	const html = await res.text();
+	const html = await readCapped(res);
 	const out: SearchResult[] = [];
 	for (const block of html.split('data-type="web"').slice(1)) {
 		const url = block.match(/<a[^>]*href="(https?:\/\/[^"]+)"/)?.[1];
@@ -157,7 +157,7 @@ export async function webFetch(url: string, signal?: AbortSignal) {
 		signal,
 	});
 	const type = res.headers.get("content-type") ?? "";
-	const raw = await res.text();
+	const raw = await readCapped(res);
 	let text: string;
 	let title = "";
 	if (/html|xml/.test(type) || /^\s*<(!doctype|html)/i.test(raw)) {
@@ -206,10 +206,31 @@ function stripTags(s: string) {
 	return decodeEntities(s.replace(/<[^>]+>/g, "")).replace(/\s+\n/g, "\n").trim();
 }
 
+/** fromCodePoint throws past U+10FFFF, and one bad entity would fail the whole page. */
+function codePoint(n: number) {
+	return Number.isInteger(n) && n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : "\uFFFD";
+}
+
+/** Reads at most `limit` bytes of a body, so a huge download can't take the phone's memory. */
+async function readCapped(res: Response, limit = 5_000_000) {
+	if (!res.body) return "";
+	const reader = res.body.getReader();
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	while (size < limit) {
+		const { value, done } = await reader.read();
+		if (done) break;
+		chunks.push(value);
+		size += value.length;
+	}
+	if (size >= limit) await reader.cancel().catch(() => {});
+	return Buffer.concat(chunks).subarray(0, limit).toString("utf8");
+}
+
 function decodeEntities(s: string) {
 	return s
-		.replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
-		.replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+		.replace(/&#(\d+);/g, (_, d) => codePoint(Number(d)))
+		.replace(/&#x([0-9a-f]+);/gi, (_, h) => codePoint(parseInt(h, 16)))
 		.replace(/&nbsp;/g, " ")
 		.replace(/&lt;/g, "<")
 		.replace(/&gt;/g, ">")

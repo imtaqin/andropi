@@ -5,7 +5,8 @@
  */
 
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { readList } from "./util.js";
 
 export interface SkillInfo {
 	name: string;
@@ -85,7 +86,7 @@ export class Skills {
 	/** Copies bundled skills in once; ones the user removed stay removed. */
 	seed() {
 		if (!existsSync(this.bundled)) return;
-		const seeded: string[] = existsSync(this.seededFile) ? JSON.parse(readFileSync(this.seededFile, "utf8")) : [];
+		const seeded = readList(this.seededFile);
 		for (const name of readdirSync(this.bundled)) {
 			const src = join(this.bundled, name);
 			const dest = join(this.dir, name);
@@ -130,7 +131,9 @@ export class Skills {
 	}
 
 	remove(path: string) {
-		if (!path.startsWith(this.dir + "/") && !path.startsWith(this.dir + "\\")) throw new Error("Not an installed skill");
+		// A prefix check lets skills/../.. through; compare resolved paths.
+		const rel = relative(this.dir, resolve(path));
+		if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("Not an installed skill");
 		rmSync(path, { recursive: true, force: true });
 	}
 
@@ -182,7 +185,7 @@ export class Skills {
 
 	async installStarter(log: (line: string) => void = () => {}) {
 		const file = join(dirname(this.seededFile), "starter-skills.json");
-		const done: string[] = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : [];
+		const done = readList(file);
 		for (const spec of STARTER) {
 			if (done.includes(spec)) continue;
 			try {
