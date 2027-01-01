@@ -130,6 +130,12 @@ section.block { padding-block: clamp(80px, 11vw, 140px); position: relative; scr
 .modes span.on { background: var(--ink); color: var(--bg); }
 .big-num { font-size: clamp(80px, 9vw, 120px); font-weight: 600; letter-spacing: -.06em; line-height: .85; }
 .card.violet { background: var(--violet); }
+.routes { display: grid; grid-template-columns: 1fr auto; gap: 10px 16px; margin-top: 6px; font: 400 13.5px/1.35 var(--mono); }
+.routes .q { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.routes .to { color: var(--lilac); text-align: right; white-space: nowrap; }
+.routes .to::before { content: "→ "; color: var(--muted); }
+.endpoint { margin-top: 6px; background: var(--raised); border-radius: 16px; padding: 16px 18px; font: 400 13.5px/1.6 var(--mono); color: var(--muted); }
+.endpoint b { color: var(--text); font-weight: 400; }
 .card.violet h3, .card.violet .big-num { color: #fff; }
 .card.violet p { color: #EDEAFF; }
 .shot { margin-top: auto; width: 70%; align-self: center; border-radius: 22px 22px 0 0; margin-bottom: -28px; border: 8px solid #1B1B20; border-bottom: 0; transform: translateY(12px); }
@@ -222,7 +228,7 @@ footer a { color: var(--muted); }
             Download APK
           </a>
         </div>
-        <p class="meta"><b>MIT licensed</b> · <a href="https://github.com/imtaqin/andropi">source on GitHub</a> · no servers, no trackers</p>
+        <p class="meta"><b>BSD licensed</b> · <a href="https://github.com/imtaqin/andropi">source on GitHub</a> · no servers, no trackers</p>
       </div>
 
       <div class="stage" id="stage">
@@ -239,8 +245,8 @@ footer a { color: var(--muted); }
 
     <div class="marquee" aria-label="Supported model providers">
       <div class="track" id="track">
-        <span>Anthropic Claude</span><span>OpenAI</span><span>Google Gemini</span><span>OpenRouter</span><span>Amazon Bedrock</span><span>Mistral</span><span>Groq</span><span>xAI</span><span>your own API key</span>
-        <span aria-hidden="true">Anthropic Claude</span><span aria-hidden="true">OpenAI</span><span aria-hidden="true">Google Gemini</span><span aria-hidden="true">OpenRouter</span><span aria-hidden="true">Amazon Bedrock</span><span aria-hidden="true">Mistral</span><span aria-hidden="true">Groq</span><span aria-hidden="true">xAI</span><span aria-hidden="true">your own API key</span>
+        <span>Anthropic Claude</span><span>OpenAI</span><span>Google Gemini</span><span>OpenRouter</span><span>Amazon Bedrock</span><span>Mistral</span><span>Groq</span><span>xAI</span><span>any base URL</span>
+        <span aria-hidden="true">Anthropic Claude</span><span aria-hidden="true">OpenAI</span><span aria-hidden="true">Google Gemini</span><span aria-hidden="true">OpenRouter</span><span aria-hidden="true">Amazon Bedrock</span><span aria-hidden="true">Mistral</span><span aria-hidden="true">Groq</span><span aria-hidden="true">xAI</span><span aria-hidden="true">any base URL</span>
       </div>
     </div>
   </section>
@@ -336,6 +342,27 @@ footer a { color: var(--muted); }
           <p>See the diff of what the agent changed and roll it back in one tap.</p>
         </article>
         <article class="card span-3 reveal">
+          <span class="tag">any endpoint</span>
+          <h3>Bring any model, by base URL</h3>
+          <p>Use the providers pi knows, or add any OpenAI, Anthropic or Gemini compatible server. Fetch its models, test it, send custom headers, or route a built-in provider through your proxy.</p>
+          <div class="endpoint" aria-label="Custom endpoint example">
+            <div>base url <b>https://llm.example.com/v1</b></div>
+            <div>api&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;<b>OpenAI Chat Completions</b></div>
+            <div>models&nbsp;&nbsp;<b>12 fetched · 3 picked</b></div>
+          </div>
+        </article>
+        <article class="card span-3 reveal">
+          <span class="tag">router</span>
+          <h3>One model that picks the right one</h3>
+          <p>A router sends each message where it belongs, and moves on to the next model when a provider fails or hits a limit.</p>
+          <div class="routes" aria-label="Router example">
+            <span class="q">what does this regex do?</span><span class="to">fast model</span>
+            <span class="q">refactor the auth module</span><span class="to">main model</span>
+            <span class="q">[screenshot] fix this layout</span><span class="to">vision model</span>
+            <span class="q">503 overloaded</span><span class="to">next in line</span>
+          </div>
+        </article>
+        <article class="card span-3 reveal">
           <span class="tag">skills · mcp</span>
           <h3>Skills and MCP servers</h3>
           <p>Give the agent new abilities. Install skills from a searchable catalogue or connect any MCP server.</p>
@@ -354,24 +381,24 @@ footer a { color: var(--muted); }
   <section class="block" id="download" style="padding-top: 0">
     <div class="wrap">
       <div class="head">
-        <span class="eyebrow">Download · v0.1.2</span>
+        <span class="eyebrow">Download · v0.2.0</span>
         <h2>Two ways to install</h2>
         <p>The easy way is <a href="https://play.google.com/store/apps/details?id=com.imtaqin.andropi">Google Play</a>: it picks the right build and keeps it updated. Or download an APK below. The APK builds can also open project folders anywhere on your phone.</p>
       </div>
       <div class="dl">
-        <a class="arch main reveal" href="https://github.com/imtaqin/andropi/releases/download/v0.1.2/AndroPI-v0.1.2-arm64-v8a.apk">
+        <a class="arch main reveal" href="https://github.com/imtaqin/andropi/releases/download/v0.2.0/AndroPI-v0.2.0-arm64-v8a.apk">
           <span class="abi">arm64-v8a</span>
           <strong>Most phones</strong>
           <span class="desc">Recommended. Modern Android phones and tablets.</span>
           <span class="size"><b>APK</b><b>63 MB</b></span>
         </a>
-        <a class="arch reveal" href="https://github.com/imtaqin/andropi/releases/download/v0.1.2/AndroPI-v0.1.2-armeabi-v7a.apk">
+        <a class="arch reveal" href="https://github.com/imtaqin/andropi/releases/download/v0.2.0/AndroPI-v0.2.0-armeabi-v7a.apk">
           <span class="abi">armeabi-v7a</span>
           <strong>Older phones</strong>
           <span class="desc">32-bit ARM devices and budget models.</span>
           <span class="size"><b>APK</b><b>58 MB</b></span>
         </a>
-        <a class="arch reveal" href="https://github.com/imtaqin/andropi/releases/download/v0.1.2/AndroPI-v0.1.2-x86_64.apk">
+        <a class="arch reveal" href="https://github.com/imtaqin/andropi/releases/download/v0.2.0/AndroPI-v0.2.0-x86_64.apk">
           <span class="abi">x86_64</span>
           <strong>Emulators</strong>
           <span class="desc">Android emulators, Chromebooks, Intel and AMD tablets.</span>
@@ -386,7 +413,7 @@ footer a { color: var(--muted); }
     <div class="wrap oss">
       <div>
         <span class="eyebrow">Open source</span>
-        <h2>Free. MIT. <span class="hl">Yours.</span></h2>
+        <h2>Free. Open. <span class="hl">Yours.</span></h2>
         <p class="stack">Built with Flutter, the pi agent, Node.js, Termux packages, proot and MCP.</p>
       </div>
       <div class="cta" style="justify-content: flex-end">
@@ -400,7 +427,7 @@ footer a { color: var(--muted); }
 <footer>
   <div class="wrap">
     <span>© 2026 imtaqin · <a href="https://github.com/fdciabdul">@fdciabdul</a></span>
-    <span><a href="privacy.html">Privacy Policy</a> · <a href="https://github.com/imtaqin/andropi/blob/main/LICENSE">MIT License</a></span>
+    <span><a href="privacy.html">Privacy Policy</a> · <a href="https://github.com/imtaqin/andropi/blob/main/LICENSE">BSD 3-Clause License</a></span>
   </div>
 </footer>
 
